@@ -4,21 +4,21 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "50cbdfdd8502543772a740c946cf1656",
+    "content-hash": "3ff308809cdb125d9243fd58a843fe88",
     "packages": [],
     "packages-dev": [
         {
             "name": "automattic/jetpack-changelogger",
-            "version": "v7.0.4",
+            "version": "v7.0.5",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Automattic/jetpack-changelogger.git",
-                "reference": "c678744274bb83945113eb44a5cc479034884771"
+                "reference": "9a71296eeab91596a032a3bad09898827011b218"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Automattic/jetpack-changelogger/zipball/c678744274bb83945113eb44a5cc479034884771",
-                "reference": "c678744274bb83945113eb44a5cc479034884771",
+                "url": "https://api.github.com/repos/Automattic/jetpack-changelogger/zipball/9a71296eeab91596a032a3bad09898827011b218",
+                "reference": "9a71296eeab91596a032a3bad09898827011b218",
                 "shasum": ""
             },
             "require": {
@@ -36,7 +36,6 @@
             ],
             "type": "project",
             "extra": {
-                "autotagger": true,
                 "mirror-repo": "Automattic/jetpack-changelogger",
                 "branch-alias": {
                     "dev-trunk": "7.0.x-dev"
@@ -71,9 +70,9 @@
                 "keepachangelog"
             ],
             "support": {
-                "source": "https://github.com/Automattic/jetpack-changelogger/tree/v7.0.4"
+                "source": "https://github.com/Automattic/jetpack-changelogger/tree/v7.0.5"
             },
-            "time": "2026-09-18T17:57:09+00:00"
+            "time": "2026-10-20T16:01:37+00:00"
         },
         {
             "name": "dealerdirect/phpcodesniffer-composer-installer",
