@@ -601,11 +601,15 @@ class WooThemes_Sensei_Certificates {
 	/**
 	 * Limit front-end requests for issued certificates to individual permalinks.
 	 *
+	 * Runs before WordPress queries posts. Collection requests must be blocked here
+	 * because download_certificate() checks access only for individual certificates.
+	 *
 	 * @since 2.7.1
 	 * @param array $query_vars Parsed public request variables.
-	 * @return array
+	 * @return array Allowed query variables, or an error query that produces a 404.
 	 */
 	public function limit_certificate_requests( $query_vars ) {
+		// Keep the certificate list and other admin queries available.
 		if ( is_admin() ) {
 			return $query_vars;
 		}
@@ -615,7 +619,9 @@ class WooThemes_Sensei_Certificates {
 			$other_types = array_diff( $post_types, array( 'certificate' ) );
 			$name        = $query_vars['name'] ?? '';
 
+			// Certificate-only requests need a slug and must not request feed, embed, or attachment output.
 			if ( $other_types ) {
+				// Preserve other requested content, such as posts in a mixed posts/certificates feed.
 				$query_vars['post_type'] = array_values( $other_types );
 			} elseif ( ! is_string( $name ) || '' === trim( $name )
 				|| '' !== ( $query_vars['feed'] ?? '' ) || '' !== ( $query_vars['embed'] ?? '' )
@@ -626,6 +632,7 @@ class WooThemes_Sensei_Certificates {
 		}
 
 		// WordPress can redirect numeric ID requests to a certificate's permalink before its access check runs.
+		// Block these shortcuts even when the request does not explicitly ask for the certificate post type.
 		foreach ( array( 'p', 'page_id', 'attachment_id', 'subpost_id' ) as $id_var ) {
 			$value   = $query_vars[ $id_var ] ?? 0;
 			$post_id = is_scalar( $value ) ? absint( $value ) : 0;
@@ -634,6 +641,7 @@ class WooThemes_Sensei_Certificates {
 			}
 		}
 
+		// Individual certificate URLs still pass through download_certificate() for ownership and sharing checks.
 		return $query_vars;
 	}
 
