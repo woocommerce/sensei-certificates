@@ -27,6 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - certificates_settings_tabs()
  * - certificates_settings_fields()
  * - setup_certificates_post_type()
+ * - limit_certificate_requests()
  * - post_type_custom_column_headings()
  * - post_type_custom_column_content()
  * - generate_certificate_number()
@@ -202,7 +203,8 @@ class WooThemes_Sensei_Certificates {
 		add_filter( 'sensei_results_links', array( $instance, 'certificate_link' ), 10, 3 );
 
 		add_action( 'wp_enqueue_scripts', array( $instance, 'enqueue_styles' ) );
-		// Create certificate endpoint and handle generation of pdf certificate.
+		// Allow individual certificate downloads while keeping certificates out of public collections.
+		add_filter( 'request', array( $instance, 'limit_certificate_requests' ) );
 		add_action( 'template_redirect', array( $instance, 'download_certificate' ) );
 		// User settings output and save handling.
 		add_action( 'sensei_learner_profile_info', array( $instance, 'certificates_user_settings_form' ), 10, 1 );
@@ -571,15 +573,17 @@ class WooThemes_Sensei_Certificates {
 				'parent_item_colon'  => '',
 				'menu_name'          => __( 'Certificates', 'sensei-certificates' ),
 			),
-			'public'              => true,
+			'public'              => false,
 			'publicly_queryable'  => true,
 			'exclude_from_search' => true,
 			'show_ui'             => true,
+			'show_in_rest'        => false,
+			'embeddable'          => false,
 			'query_var'           => true,
 			'rewrite'             => array(
 				'slug'       => esc_attr( apply_filters( 'sensei_certificates_slug', 'certificate' ) ),
 				'with_front' => true,
-				'feeds'      => true,
+				'feeds'      => false,
 				'pages'      => true,
 			),
 			'capability_type'     => 'certificate',
@@ -593,6 +597,53 @@ class WooThemes_Sensei_Certificates {
 
 		register_post_type( 'certificate', $args );
 	} // End setup_certificates_post_type()
+
+	/**
+	 * Limit front-end requests for issued certificates to individual permalinks.
+	 *
+	 * Runs before WordPress queries posts. Collection requests must be blocked here
+	 * because download_certificate() checks access only for individual certificates.
+	 *
+	 * @since 2.7.1
+	 * @param array $query_vars Parsed public request variables.
+	 * @return array Allowed query variables, or an error query that produces a 404.
+	 */
+	public function limit_certificate_requests( $query_vars ) {
+		// Keep the certificate list and other admin queries available.
+		if ( is_admin() ) {
+			return $query_vars;
+		}
+
+		$post_types = (array) ( $query_vars['post_type'] ?? array() );
+		if ( in_array( 'certificate', $post_types, true ) ) {
+			$other_types = array_diff( $post_types, array( 'certificate' ) );
+			$name        = $query_vars['name'] ?? '';
+
+			// Certificate-only requests need a slug and must not request feed, embed, or attachment output.
+			if ( $other_types ) {
+				// Preserve other requested content, such as posts in a mixed posts/certificates feed.
+				$query_vars['post_type'] = array_values( $other_types );
+			} elseif ( ! is_string( $name ) || '' === trim( $name )
+				|| '' !== ( $query_vars['feed'] ?? '' ) || '' !== ( $query_vars['embed'] ?? '' )
+				|| '' !== ( $query_vars['attachment'] ?? '' ) || '' !== ( $query_vars['subpost'] ?? '' )
+				|| ! empty( $query_vars['attachment_id'] ) || ! empty( $query_vars['subpost_id'] ) ) {
+				return array( 'error' => '404' );
+			}
+		}
+
+		// WordPress can redirect numeric ID requests to a certificate's permalink before its access check runs.
+		// Block these shortcuts even when the request does not explicitly ask for the certificate post type.
+		foreach ( array( 'p', 'page_id', 'attachment_id', 'subpost_id' ) as $id_var ) {
+			$value   = $query_vars[ $id_var ] ?? 0;
+			$post_id = is_scalar( $value ) ? absint( $value ) : 0;
+			if ( $post_id && 'certificate' === get_post_type( $post_id ) ) {
+				return array( 'error' => '404' );
+			}
+		}
+
+		// Individual certificate URLs still pass through download_certificate() for ownership and sharing checks.
+		return $query_vars;
+	}
 
 	/**
 	 * Search certificate numbers, students and course titles in the admin list.

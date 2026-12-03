@@ -1,14 +1,120 @@
 <?php
 /**
- * Certificate admin search tests.
+ * Certificate post type tests.
  *
  * @package Sensei_Certificates
  */
 
 /**
- * Tests certificate search through real WordPress queries.
+ * Tests certificate routing and admin search through WordPress.
  */
 class WooThemes_Sensei_Certificates_Test extends WP_UnitTestCase {
+
+	/**
+	 * Core sitemaps omit issued certificate URLs.
+	 *
+	 * @covers WooThemes_Sensei_Certificates::setup_certificates_post_type
+	 */
+	public function testSetupCertificatesPostType_SitemapRequested_OmitsCertificateUrls() {
+		$this->create_issued_certificate();
+		$provider = new WP_Sitemaps_Posts();
+
+		$urls = $provider->get_url_list( 1, 'certificate' );
+
+		self::assertSame( array(), $urls );
+	}
+
+	/**
+	 * The oEmbed endpoint omits issued certificate metadata.
+	 *
+	 * @covers WooThemes_Sensei_Certificates::setup_certificates_post_type
+	 */
+	public function testSetupCertificatesPostType_OEmbedRequested_RejectsCertificateUrl() {
+		$this->set_certificate_permalink_structure( '/%postname%/' );
+		$certificate = $this->create_issued_certificate();
+		$request     = new WP_REST_Request( 'GET', '/oembed/1.0/embed' );
+		$request->set_param( 'url', get_permalink( $certificate ) );
+
+		$response = rest_do_request( $request );
+
+		self::assertSame( 'oembed_invalid_url', $response->get_data()['code'] ?? null );
+	}
+
+	/**
+	 * The default REST API has no certificates collection.
+	 *
+	 * @covers WooThemes_Sensei_Certificates::setup_certificates_post_type
+	 */
+	public function testSetupCertificatesPostType_RestCollectionRequested_HasNoRoute() {
+		$this->create_issued_certificate();
+		$request = new WP_REST_Request( 'GET', '/wp/v2/certificate' );
+
+		$response = rest_do_request( $request );
+
+		self::assertSame( 'rest_no_route', $response->get_data()['code'] ?? null );
+	}
+
+	/**
+	 * Front-end collections and alternate views do not return issued certificates.
+	 *
+	 * @covers WooThemes_Sensei_Certificates::limit_certificate_requests
+	 * @dataProvider certificate_discovery_requests
+	 */
+	public function testLimitCertificateRequests_DiscoveryRequested_OmitsCertificates( $query ) {
+		$certificate = $this->create_issued_certificate();
+		$url         = home_url( sprintf( $query, $certificate->post_author, $certificate->post_name ) );
+
+		$this->go_to( $url );
+
+		self::assertNotContains( $certificate->ID, wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' ) );
+	}
+
+	/**
+	 * Core canonical redirects must not reveal an issued certificate's slug from its numeric ID.
+	 *
+	 * @covers WooThemes_Sensei_Certificates::limit_certificate_requests
+	 * @dataProvider numeric_certificate_requests
+	 */
+	public function testLimitCertificateRequests_NumericIdRequested_DoesNotRevealPermalink( $query ) {
+		$this->set_certificate_permalink_structure( '/%postname%/' );
+		$certificate = $this->create_issued_certificate();
+		$url         = home_url( sprintf( $query, $certificate->ID ) );
+		$this->go_to( $url );
+
+		$redirect = redirect_canonical( $url, false );
+
+		self::assertNull( $redirect );
+	}
+
+	/**
+	 * Removing certificates from a mixed collection preserves ordinary posts.
+	 *
+	 * @covers WooThemes_Sensei_Certificates::limit_certificate_requests
+	 */
+	public function testLimitCertificateRequests_MixedCollectionRequested_ReturnsOnlyOrdinaryPost() {
+		$this->create_issued_certificate();
+		$post_id = self::factory()->post->create();
+		$url     = home_url( '/?post_type[]=certificate&post_type[]=post' );
+
+		$this->go_to( $url );
+
+		self::assertSame( array( $post_id ), wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' ) );
+	}
+
+	/**
+	 * The public request still resolves issued certificate permalinks.
+	 *
+	 * @covers WooThemes_Sensei_Certificates::limit_certificate_requests
+	 * @dataProvider certificate_permalink_structures
+	 */
+	public function testLimitCertificateRequests_SinglePermalinkRequested_ResolvesCertificate( $structure, $path ) {
+		$this->set_certificate_permalink_structure( $structure );
+		$certificate = $this->create_issued_certificate();
+
+		$this->go_to( home_url( $path ) );
+
+		self::assertSame( $certificate->ID, get_queried_object_id() );
+	}
 
 	/**
 	 * Search matches certificate numbers and related student and course fields.
@@ -155,6 +261,80 @@ class WooThemes_Sensei_Certificates_Test extends WP_UnitTestCase {
 		}
 
 		return $query;
+	}
+
+	/**
+	 * Create an issued certificate for a student who has not opted in to sharing.
+	 *
+	 * @return WP_Post
+	 */
+	private function create_issued_certificate() {
+		$student_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+
+		return self::factory()->post->create_and_get(
+			array(
+				'post_title'  => 'abc123ef',
+				'post_type'   => 'certificate',
+				'post_author' => $student_id,
+				'meta_input'  => array( 'learner_id' => $student_id ),
+			)
+		);
+	}
+
+	/**
+	 * Refresh the certificate rewrite rules after the test framework resets them.
+	 *
+	 * @param string $structure WordPress permalink structure.
+	 */
+	private function set_certificate_permalink_structure( $structure ) {
+		$this->set_permalink_structure( $structure );
+		WooThemes_Sensei_Certificates::instance()->setup_certificates_post_type();
+		flush_rewrite_rules( false );
+	}
+
+	/**
+	 * Public requests outside the single certificate download.
+	 *
+	 * @return array
+	 */
+	public static function certificate_discovery_requests() {
+		return array(
+			'RSS'             => array( '/?post_type=certificate&feed=rss2' ),
+			'Atom'            => array( '/?post_type=certificate&feed=atom' ),
+			'post type list'  => array( '/?post_type=certificate' ),
+			'author archive'  => array( '/?post_type=certificate&author=%1$d' ),
+			'blank slug'      => array( '/?post_type=certificate&name=+' ),
+			'single feed'     => array( '/?certificate=%2$s&feed=rss2' ),
+			'embed view'      => array( '/?certificate=%2$s&embed=true' ),
+		);
+	}
+
+	/**
+	 * Numeric ID requests that WordPress can translate to a full URL.
+	 *
+	 * @return array
+	 */
+	public static function numeric_certificate_requests() {
+		return array(
+			'post ID'             => array( '/?p=%d' ),
+			'type and ID'         => array( '/?post_type=certificate&p=%d' ),
+			'post ID feed'        => array( '/?p=%d&feed=rss2' ),
+			'attachment ID'       => array( '/?attachment_id=%d' ),
+			'legacy subpost ID'   => array( '/?subpost_id=%d' ),
+			'normalized page ID' => array( '/?page_id=-%d' ),
+		);
+	}
+
+	/**
+	 * Supported WordPress permalink modes.
+	 *
+	 * @return array
+	 */
+	public static function certificate_permalink_structures() {
+		return array(
+			'plain'  => array( '', '/?certificate=abc123ef' ),
+			'pretty' => array( '/%postname%/', '/certificate/abc123ef/' ),
+		);
 	}
 
 	/**
