@@ -1,4 +1,0 @@
-Significance: patch
-Type: security
-
-Keep issued certificates out of public feeds, sitemaps, archives, and embeds.
