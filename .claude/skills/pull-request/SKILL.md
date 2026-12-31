@@ -1,170 +1,191 @@
 ---
 name: pull-request
 description: >-
-  Open a GitHub pull request for the Sensei LMS Certificates plugin the way this
-  repo requires. Use this whenever the user wants to create, open, draft, or "put
-  up" a PR, or says things like "open a PR", "create a pull request", "make a PR
-  for this branch", or "PR this". It fills the repo's PULL_REQUEST_TEMPLATE.md
-  from the actual diff against trunk, commits the changelog entry (or applies the
-  No Changelog label), assigns the required milestone, and stops for approval
-  before pushing. Prefer this skill over a bare `gh pr create` so the PR carries
-  its changelog entry and milestone, and so the body matches the template
-  reviewers expect.
+  Open a Sensei LMS Certificates pull request when the user asks to create, open, or draft a PR.
+  Creates a branch if needed, commits and pushes relevant changes, fills the PR
+  template, ensures a changelog entry or the appropriate `No Changelog` label,
+  and assigns the required milestone.
 ---
 
 # Open a Sensei LMS Certificates Pull Request
 
-Fill the repo's PR template from the diff, do the required chores in the steps
-below, and stop for approval before `gh pr create` — which pushes the branch.
+Assume maintainer access to `woocommerce/sensei-certificates`, with `origin` pointing there.
 
-## Who this is for
+Use this skill automatically for PR tasks. Follow the developer's instructions
+and established local workflow for branches, commits, testing order, draft status,
+and publishing. Reuse completed work and checks when they still
+apply. The sections below provide a default workflow when those choices have
+not been specified.
 
-This skill assumes **write access to `woocommerce/sensei-certificates`** — it
-assigns the milestone (needs triage/write permission). One step doesn't apply to
-fork / external contributors:
+Always use the repository PR template, include a changelog entry or the
+appropriate label, assign a milestone, and accurately report testing.
+A request to open a PR authorizes preparation within the requested scope.
+Follow the developer's instructions, including limits on commits or pushes.
+For a preview or a preparation-only request, stop after the requested work.
 
-- **Milestone:** external contributors can't assign one — leave it; a maintainer
-  sets the milestone on their side.
+## 1. Inspect the work and prepare the branch
 
-Everything else (template body, changelog entry, testing instructions,
-stop-before-push) applies to everyone.
-
-## Base branch
-
-The base is always `trunk`. Compare against it, not `main`.
-
-## Steps
-
-### 1. Preconditions
-
-- Confirm the current branch is not `trunk`. If it is, stop — nothing to PR.
-- Confirm `gh` is authenticated: `gh auth status`. If not, ask the user to run
-  `! gh auth login` themselves.
-
-### 2. Understand the change from the diff
-
-Describe what the diff does, not how you got there — commit-by-commit narration
-is noise to a reviewer.
+Confirm authentication with `gh auth status`, following `AGENTS.md` if access
+fails. The PR base is `trunk`. Run `git fetch origin trunk` and use `origin/trunk`
+for comparisons, including when local `trunk` already contains unpushed commits.
 
 ```bash
-git merge-base trunk HEAD          # fork point
-git log --oneline trunk..HEAD      # commits on this branch
-git diff --stat trunk...HEAD       # files touched
-git diff trunk...HEAD              # the actual change — read this
+git status --short
+git log --oneline origin/trunk..HEAD
+git diff origin/trunk...HEAD
+git diff --cached
+git diff
 ```
 
-Read the diff. From it, decide the **title** — one line, imperative, concise, no
-conventional-commit prefix (no `feat:` / `fix:`). Example:
+Read the full diffs and relevant untracked files. Identify the requested work;
+preserve unrelated edits and staged changes, and exclude unrelated commits from
+the PR without discarding local work.
+
+If on `trunk`, run `git switch -c <branch>` before committing. This preserves
+current edits and local commits. Choose a descriptive name such as
+`fix/course-navigation`. Do not reset local `trunk`. Otherwise,
+reuse an appropriate feature branch.
+
+## 2. Prepare the changelog
+
+Follow the changelog policy in `AGENTS.md`. Check the committed diff and
+uncommitted work for an entry that describes the intended change.
+
+For user-facing changes, reuse a suitable entry or create one and include it
+in the commit. For example, for a backwards-compatible bug fix:
+
+```bash
+./vendor/bin/changelogger add --no-interaction --significance=patch --type=fixed --entry="<message>"
+```
+
+Choose the significance and type for the change. Use `minor` for new features
+and `major` for breaking changes. See `extra.changelogger.types` in
+`composer.json`. Describe the outcome in one sentence.
+
+For internal changes with no release-note value, apply `No Changelog` when
+opening the PR.
+
+## 3. Validate and commit
+
+Validate changes according to `AGENTS.md`. Run `npm run lint:php` on modified
+PHP files before pushing. For UI or behavior changes, follow the
+`.claude/skills/ui-verification/SKILL.md` workflow.
+
+Stage only relevant files or hunks, including the changelog, and review the staged
+diff. Commit them without including unrelated staged work; do not use `git add .`
+or `git add -A`. Skip creating a commit if the intended changes are already
+committed.
+
+Read `git diff origin/trunk...HEAD` again. This final committed diff is the basis
+for the PR description. If it is empty, report that there is nothing to PR.
+
+## 4. Write the title and body
+
+Use a concise, imperative title without a conventional-commit prefix, for example
 `Add course link to quiz page breadcrumb`.
 
-### 3. Fill the repo's PR template
+Read `.github/PULL_REQUEST_TEMPLATE.md` when preparing the body. It is the
+source of truth for sections, order, formatting, and section-specific guidance.
+Fill it for the final change, removing unused placeholders and inapplicable
+sections as directed by the template. Do not maintain a separate body format in
+this skill.
 
-Do not invent your own headings. Read the template and fill it in:
+Write numbered Testing Instructions with manual steps, required setup and
+expected results. Omit the section if there are no meaningful manual checks.
+Report actual validation results and limitations in chat.
 
-```bash
-cat .github/PULL_REQUEST_TEMPLATE.md
-```
+Lead with the problem and resulting behavior. Cite only known
+issue references; do not imply that a partial fix resolves the whole issue.
+Apply the `Hooks` and `Deprecation` labels when applicable, as described in
+`AGENTS.md`.
 
-Fill each section from the diff. Guidance per section:
+### Screenshots
 
-- **`Resolves #`** — fill it in as `Resolves #<n>` if the user gave an issue
-  number, or one appears in the branch name or the commit messages. If there's no
-  issue, **remove this line entirely** — a bare `Resolves #` is noise. Never guess
-  a number.
-- **`## Proposed Changes`** — the reviewer-facing summary. Lead with the
-  **problem or need** and the **user impact** (new capability, bug fixed,
-  performance, accessibility, behavior change or trade-off), then the approach at a
-  high level. Don't re-list the modified files or narrate implementation mechanics
-  — the diff already shows that; prose that just restates it wastes the reviewer's
-  time. If the change is user-visible, a reader should understand *what changes for
-  them* without opening the diff.
-- **`## Screenshots`** — keep this section only when the change is **visual**.
-  Judge that from the diff: it touches front-end/editor surfaces — `assets/`
-  (JS/CSS/SCSS), block markup, `render.php`, front-end templates, or editor
-  components. If it's not visual (pure PHP logic, REST, data, tooling, tests),
-  **remove this whole section**. When you keep it, leave the template's empty
-  Before/After table for the user to fill (for net-new UI with no "before" state,
-  replace it with a note to paste a single screenshot or short video). You cannot
-  capture the images yourself, so at the approval gate (step 5) remind the user to
-  attach them.
-- **`## Testing Instructions`** — a checkbox list (`- [ ] step`) of manual steps a
-  human follows to verify the change (click paths, expected on-screen results,
-  edge cases), so the reviewer can tick each as they test. **Never list running
-  automated suites as a step** — there are none; the reviewer verifies behavior by
-  hand. If the change has no manual surface (e.g. test-only or pure internal
-  refactor), say so briefly instead of padding with "run the tests".
-- **`## New/Updated Hooks`** — fill only if the diff adds or changes an action or
-  filter; describe each and its args, and plan to add the **Hooks** label. If the
-  diff touches no hooks, **remove this whole section** (heading, comment, and
-  placeholder) from the body rather than leaving an empty `*`.
-- **`## Deprecated Code`** — fill only if the diff deprecates something; name the
-  replacement and plan to add the **Deprecation** label. If nothing is deprecated,
-  **remove this whole section** from the body.
+For visual changes, follow `.claude/skills/ui-verification/SKILL.md` on a local
+WordPress site with Sensei LMS active. Use Chrome DevTools MCP or the
+developer's available browser tool. Run `npm run build:assets` for each revision
+and hard-reload the page.
 
-### 4. Changelog — a committed entry, not the PR body
+Capture **Before** from the PR base and **After** from the final PR head.
+Use isolated checkouts to preserve the developer's working tree. Reproduce the
+same view with matching data, user role, viewport, and interaction state.
+Check that the images show the change and contain no private data.
 
-This repo uses Jetpack changelogger; entries live as files under `changelog/` and
-are rolled into `changelog.txt` on release. CI lints PHP but does not generate the
-changelog, so the entry is a file you commit to the branch (or the PR carries the
-**No Changelog** label).
+For new UI with no previous view, use one **After** screenshot.
+If GitHub's Artifacts tab is available, use the Screenshots section to
+tell reviewers where to find the images and remove the empty table.
+Otherwise, embed the images in the PR description using URLs GitHub can display.
 
-First check whether the branch already has an entry — a dev may have run
-`npm run changelog` during development and committed it:
+If capture or upload is blocked, explain what is missing in chat and give the
+developer the local image paths when available and steps to reproduce the view.
+Remove empty placeholders from the PR body.
 
-```bash
-git diff --name-only --diff-filter=A trunk...HEAD -- changelog/
-```
+## 5. Publish and assign metadata
 
-If that lists a file, the entry already exists — note it in the summary you show
-the user.
+Assign the next shipping Certificates milestone to each PR:
+the lowest-versioned open release milestone. Compare versions numerically rather
+than lexically. If none is available, report the missing milestone as a blocker
+instead of inventing one.
 
-- **User-facing change (no committed entry yet):** tell the user to run
-  `npm run changelog` and commit the new `changelog/` file with the PR — it's
-  interactive, so don't run it for them. Write the **Message** as the user-facing
-  outcome (one sentence — the effect, not the implementation). When the
-  significance is ambiguous (e.g. a `fix/` branch that repairs behavior but also
-  adds a small element), lean toward `Patch` / `Fixed` — match how the work is
-  framed rather than over-classifying it as a feature.
-- **Internal-only change** (refactor, test-only, tooling — no user-facing effect):
-  plan to apply the **`No Changelog`** label to the PR. Say this in the summary you
-  show the user.
+### Approval
 
-### 5. Stop and confirm — this is the push gate
+Before pushing the branch or opening the PR, show the developer the branch,
+commit, change summary, validation results and limitations, proposed title
+and body, and applicable metadata, including labels and milestone.
 
-Show the user the proposed **title** and the **filled template body** (call out the
-changelog choice and any labels: Hooks / Deprecation / No Changelog). If you kept a
-**Screenshots** section, remind the user to attach before/after images — you can't
-capture them, and the placeholder ships empty otherwise. Then wait for explicit
-approval. Do not run `gh pr create` until they say go — it pushes the branch and
-opens the PR, which is outward-facing and hard to walk back.
+If the developer or applicable instructions require approval, wait for the
+developer's explicit approval of this specific PR before pushing or opening
+it. In that case, the initial request to open a PR is not approval. Otherwise,
+proceed with the requested publication.
 
-### 6. Create the PR
-
-After approval:
+Check whether a PR already exists for this branch; update it instead of creating
+a duplicate. Save the body to a temporary file with actual newlines. Push the
+branch explicitly, then create the PR if needed:
 
 ```bash
-gh pr create --base trunk --title "<title>" --body "<filled template body>"
+git push -u origin <branch>
+gh pr create --base trunk --head <branch> --title "<title>" --body-file <body-file> --assignee "@me"
 ```
 
-`gh` pushes the current branch as part of this. Capture the PR number it prints.
-Apply any labels you flagged (e.g. `No Changelog`, `Hooks`, `Deprecation`), and
-assign the PR to its author (`@me` is the authenticated user opening it):
+Add `--draft` only when requested.
+Capture the PR URL and number. Assign the selected milestone and any labels
+identified above with `gh pr edit`.
 
-```bash
-gh pr edit <PR_NUMBER> --add-label "No Changelog"
-gh pr edit <PR_NUMBER> --add-assignee "@me"
-```
+After opening the PR, publish the labeled screenshots to the **Artifacts**
+tab if available. Verify that each image renders there. If publishing fails,
+use the PR description as the fallback and report the failure to the developer.
 
-### 7. Assign the milestone (required)
+## 6. Report the result
 
-Find the next shipping milestone (lowest-versioned open one) and assign it. Use
-`sort -V` (version sort) — a plain string sort mis-orders `2.5.5` vs `2.10.0`:
+CI follow-up applies only to this PR. The developer can request it before or
+after publication. Follow the requested level of support and any stricter
+approval or push restrictions. A CI request alone does not authorize opening
+or merging a PR.
 
-```bash
-next=$(gh api 'repos/woocommerce/sensei-certificates/milestones?state=open' --jq '.[].title' | sort -V | head -1)
-gh pr edit <PR_NUMBER> --milestone "$next"
-```
+- **Open a PR** — Check CI status once for the current head and report it.
+  If checks have yet to appear, say so. Finish without polling, rerunning
+  jobs, or making fixes.
+- **Monitor CI** — Wait for checks to finish, inspect failed job logs, and
+  report the cause or what remains unclear. Leave reruns and fixes to the
+  developer unless separately authorized.
+- **Fix CI failures** — Monitor CI and fix failures caused by this PR.
+  Follow the repository's validation and commit rules, push only the relevant
+  fixes to the same branch, and verify the checks on the new head.
 
-### 8. Wrap up
+For monitoring or fixes, use `gh pr view <PR_NUMBER> --json headRefOid,statusCheckRollup`
+and `gh pr checks <PR_NUMBER>`. Check at bounded intervals and inspect failures
+with `gh run view <RUN_ID> --log-failed`. Track the latest attempt for each check
+on the current head. Report stalled checks, missing permissions, and unrelated
+failures with links to the affected runs.
 
-Give the user the PR URL.
+For requested fixes, allow at most **two repair attempts per PR** across all
+jobs and follow-up requests. Count each pushed fix or rerun as one attempt.
+Rerun a clearly transient failure at most once. Stop sooner if a fix would
+expand the scope, change expected behavior or test expectations, or weaken a
+check. Explain the blocker and ask for direction. Report any remaining failures
+after the second attempt.
+
+Return the PR URL, current head, CI status, validation results, and any
+remaining blockers in chat.
+
+Merge only when separately requested.

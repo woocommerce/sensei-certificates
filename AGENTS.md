@@ -21,7 +21,7 @@ Apply them to code you add. Do not rewrite surrounding code to match. Where they
 - `lib/tfpdf/` — vendored [tFPDF](https://github.com/DocnetUK/tfpdf) PDF library. Treat as read-only third-party code; excluded from linting.
 - `lang/` — translations and the `.pot` file.
 - `sensei-certificates-functions.php` — global template/helper functions.
-- `changelog/` — per-PR changelog entries (created via `npm run changelog`; see Conventions).
+- `changelog/` — per-PR changelog entries (created via `./vendor/bin/changelogger add`; see Conventions).
 - `.github/` — PR and issue templates plus CI definitions.
 
 ## Sensei LMS dependency
@@ -55,7 +55,7 @@ Sensei LMS Certificates is a **runtime** extension of Sensei LMS — there is no
 - **Before pushing**: CI runs PHPCS on every PR. Always run `npm run lint:php` on modified files before pushing to avoid CI failures.
 
 ## Conventions
-- **Changelogs**: Every user-facing change MUST have a changelog entry. Add one with `npm run changelog` (fill Significance/Type/Message; writes the `changelog/` file). For purely internal changes (refactors, test-only), apply the `No Changelog` label instead.
+- **Changelogs**: Every user-facing change MUST have a changelog entry. Add one with `./vendor/bin/changelogger add` (fill Significance/Type/Message; writes the `changelog/` file). For purely internal changes (refactors, test-only), apply the `No Changelog` label instead.
 - **PR milestones**: Every PR should have a milestone. The `pull-request` skill assigns the next shipping milestone when it opens a PR.
 - **Coding standards**: Follow the WordPress coding standards for the language you touch — [PHP](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/php/), [JavaScript](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/javascript/), [CSS](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/css/). Use long-form `array( ... )` in new PHP.
 - **Naming — local exceptions to Sensei's conventions**: Follow Sensei LMS's naming conventions (linked under "Read before writing code") for new code, except where this repo's established patterns win: classes are prefixed `WooThemes_Sensei_` / `Woothemes_Sensei_`, and globals (functions, hooks) use the `sensei` / `woothemes` prefixes enforced by `phpcs.xml.dist`. Existing `learner`-based identifiers and DB keys (e.g. the `learner_id` post meta) can't be renamed — leave them. Do not rewrite surrounding code to match a new style.
