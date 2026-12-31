@@ -57,6 +57,9 @@
     },
     "@php-wasm/xdebug-bridge": {
       "ws": "^8.23.4"
+    },
+    "css-select": {
+      "domutils": "^4.1.0"
     }
   }
 }
